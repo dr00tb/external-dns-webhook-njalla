@@ -21,10 +21,9 @@ over `localhost:8888`; the webhook talks to the Njalla API
   `--managed-record-types=MX` / `SRV` (Helm: `managedRecordTypes`) to use the
   others.
 - All domains in the account are managed unless `DOMAIN_FILTER` narrows them.
-- TTLs are rounded **up** to one of 60, 300, 900, 3600, 10800, 21600 or 86400
-  seconds. This list comes from the third-party `gonjalla` client; the API
-  documentation does not list accepted TTLs, so the restriction is an
-  assumption.
+- TTLs are passed to Njalla as requested. The API accepted every value tried
+  against it on 2026-12-09 (1, 120, 777, 7200 and 100000 seconds) and its
+  nameserver served them unchanged.
 - Changing a target edits the existing record in place instead of deleting and
   re-creating it, so the name never stops resolving during an update.
 

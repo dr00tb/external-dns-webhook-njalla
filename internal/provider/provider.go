@@ -18,9 +18,6 @@ import (
 	"github.com/dr00tb/external-dns-webhook-njalla/internal/njalla"
 )
 
-// validTTLs are the only TTL values Njalla accepts, in ascending order.
-var validTTLs = []int{60, 300, 900, 3600, 10800, 21600, 86400}
-
 // supportedTypes are the record types this provider manages.
 var supportedTypes = []string{
 	endpoint.RecordTypeA,
@@ -50,37 +47,16 @@ type Provider struct {
 }
 
 // New returns a Njalla provider. defaultTTL is used for endpoints that do not
-// request a TTL and is rounded up to a value Njalla accepts.
+// request a TTL.
 func New(api API, domainFilter *endpoint.DomainFilter, defaultTTL int, dryRun bool) *Provider {
 	if domainFilter == nil {
 		domainFilter = endpoint.NewDomainFilter(nil)
 	}
-	return &Provider{api: api, domainFilter: domainFilter, defaultTTL: SnapTTL(defaultTTL), dryRun: dryRun}
-}
-
-// SnapTTL rounds ttl up to the nearest TTL Njalla accepts.
-func SnapTTL(ttl int) int {
-	for _, v := range validTTLs {
-		if ttl <= v {
-			return v
-		}
-	}
-	return validTTLs[len(validTTLs)-1]
+	return &Provider{api: api, domainFilter: domainFilter, defaultTTL: defaultTTL, dryRun: dryRun}
 }
 
 // GetDomainFilter returns the configured domain filter.
 func (p *Provider) GetDomainFilter() endpoint.DomainFilterInterface { return p.domainFilter }
-
-// AdjustEndpoints rounds requested TTLs to values Njalla accepts, so that the
-// plan does not see a permanent difference between desired and actual state.
-func (p *Provider) AdjustEndpoints(eps []*endpoint.Endpoint) ([]*endpoint.Endpoint, error) {
-	for _, ep := range eps {
-		if ep.RecordTTL.IsConfigured() {
-			ep.RecordTTL = endpoint.TTL(SnapTTL(int(ep.RecordTTL)))
-		}
-	}
-	return eps, nil
-}
 
 // zones returns the names of the account's domains matching the domain filter.
 func (p *Provider) zones(ctx context.Context) ([]string, error) {
@@ -225,7 +201,7 @@ func (s *applyState) apply(ctx context.Context, ep *endpoint.Endpoint, remove bo
 	} else {
 		ttl := p.defaultTTL
 		if ep.RecordTTL.IsConfigured() {
-			ttl = SnapTTL(int(ep.RecordTTL))
+			ttl = int(ep.RecordTTL)
 		}
 		seen := map[string]bool{}
 		for _, r := range existing {

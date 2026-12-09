@@ -162,7 +162,7 @@ func TestApplyCreate(t *testing.T) {
 	assertEqual(t, f.mutations(), []string{
 		"add new1 new A 4.4.4.4 ttl=300",
 		"add new2 new A 5.5.5.5 ttl=300",
-		"add new3 @ TXT v=spf1 -all ttl=300",
+		"add new3 @ TXT v=spf1 -all ttl=100",
 		"add new4 deep2 CNAME target.example.com ttl=300",
 		"add new5 mx MX mail.example.com ttl=300 prio=20",
 		"add new6 _http._tcp SRV x.example.com ttl=300 prio=0 weight=1 port=80",
@@ -197,9 +197,9 @@ func TestApplyUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertEqual(t, f.mutations(), []string{
-		"edit 2 www A 1.1.1.1 ttl=3600",
-		"edit 3 www A 7.7.7.7 ttl=3600",
-		"add new1 www A 8.8.8.8 ttl=3600",
+		"edit 2 www A 1.1.1.1 ttl=3000",
+		"edit 3 www A 7.7.7.7 ttl=3000",
+		"add new1 www A 8.8.8.8 ttl=3000",
 		"edit 4 alias CNAME elsewhere.example.com ttl=300",
 	})
 }
@@ -285,24 +285,6 @@ func TestApplyReportsErrorsAndContinues(t *testing.T) {
 		t.Fatal("expected error")
 	}
 	assertEqual(t, f.mutations(), []string{"remove 1"})
-}
-
-func TestAdjustEndpoints(t *testing.T) {
-	p := New(newFake(), nil, 200, false)
-	if p.defaultTTL != 300 {
-		t.Errorf("defaultTTL = %d", p.defaultTTL)
-	}
-	eps, _ := p.AdjustEndpoints([]*endpoint.Endpoint{
-		endpoint.NewEndpointWithTTL("a.example.com", "A", 1, "1.1.1.1"),
-		endpoint.NewEndpointWithTTL("b.example.com", "A", 301, "1.1.1.1"),
-		endpoint.NewEndpointWithTTL("c.example.com", "A", 999999, "1.1.1.1"),
-		endpoint.NewEndpoint("d.example.com", "A", "1.1.1.1"),
-	})
-	var got []string
-	for _, ep := range eps {
-		got = append(got, fmt.Sprint(ep.RecordTTL))
-	}
-	assertEqual(t, got, []string{"60", "900", "86400", "0"})
 }
 
 func TestApplySRV(t *testing.T) {
