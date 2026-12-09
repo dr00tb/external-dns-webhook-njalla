@@ -66,11 +66,13 @@ func main() {
 	}
 	errc := make(chan error, len(servers))
 	for _, s := range servers {
-		l, err := net.Listen("tcp", s.Addr)
+		listeners, err := listen(s.Addr)
 		if err != nil {
 			log.Fatalf("Cannot listen on %s: %v", s.Addr, err)
 		}
-		go func() { errc <- s.Serve(l) }()
+		for _, l := range listeners {
+			go func() { errc <- s.Serve(l) }()
+		}
 	}
 	log.Infof("external-dns-webhook-njalla %s: webhook on %s, health on %s, dry-run=%t",
 		version, cfg.WebhookAddr, cfg.HealthAddr, cfg.DryRun)
@@ -91,6 +93,34 @@ func main() {
 		_ = s.Shutdown(shutdownCtx)
 	}
 	os.Exit(exit)
+}
+
+// listen opens addr. The host "localhost" is opened on both loopback
+// addresses, because Go would otherwise pick only one of them while a client
+// dialling "localhost" may try the other.
+func listen(addr string) ([]net.Listener, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if host != "localhost" {
+		l, err := net.Listen("tcp", addr)
+		return []net.Listener{l}, err
+	}
+	var listeners []net.Listener
+	var errs []error
+	for _, ip := range []string{"127.0.0.1", "::1"} {
+		l, err := net.Listen("tcp", net.JoinHostPort(ip, port))
+		if err != nil {
+			errs = append(errs, err) // e.g. no IPv6 on this host
+			continue
+		}
+		listeners = append(listeners, l)
+	}
+	if len(listeners) == 0 {
+		return nil, errors.Join(errs...)
+	}
+	return listeners, nil
 }
 
 // newServer builds an HTTP server. writeTimeout must cover the slowest
