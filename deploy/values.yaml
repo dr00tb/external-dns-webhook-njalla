@@ -1,0 +1,37 @@
+# Example values for the official external-dns Helm chart
+# (https://kubernetes-sigs.github.io/external-dns/).
+#
+#   kubectl create secret generic njalla-api-token --from-literal=token=<your token>
+#   helm upgrade --install external-dns external-dns/external-dns -f deploy/values.yaml
+#
+provider:
+  name: webhook
+  webhook:
+    image:
+      repository: ghcr.io/dr00tb/external-dns-webhook-njalla
+      tag: latest # pin a released version
+    env:
+      - name: NJALLA_API_TOKEN
+        valueFrom:
+          secretKeyRef:
+            name: njalla-api-token
+            key: token
+      - name: DOMAIN_FILTER
+        value: example.com
+    livenessProbe:
+      httpGet:
+        path: /healthz
+        port: http-webhook
+    readinessProbe:
+      httpGet:
+        path: /readyz
+        port: http-webhook
+
+domainFilters:
+  - example.com
+
+# Start with upsert-only; switch to sync once you trust the setup, so that
+# external-dns also deletes records it created.
+policy: upsert-only
+registry: txt
+txtOwnerId: my-cluster
