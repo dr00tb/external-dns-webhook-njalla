@@ -6,10 +6,10 @@ of domains in a Njalla account from Kubernetes resources.
 
 Built against the ExternalDNS webhook API as of ExternalDNS v0.24.
 
-> **Status: untested against a live Njalla account.** The logic is covered by
-> unit tests against a fake API, and the request and error format were checked
-> against the real endpoint, but no record has been created with it yet. Run
-> with `DRY_RUN=true` and `policy: upsert-only` first.
+> **Status: untested against a live Njalla account.** The API calls match
+> Njalla's API documentation (checked 2026-12-09) and the logic is covered by
+> unit tests against a fake API, but no record has been created with it yet.
+> Run with `DRY_RUN=true` and `policy: upsert-only` first.
 
 ## How it works
 
@@ -19,10 +19,12 @@ over `localhost:8888`; the webhook talks to the Njalla API
 
 - Supported record types: `A`, `AAAA`, `CNAME`, `TXT`, `MX`.
 - All domains in the account are managed unless `DOMAIN_FILTER` narrows them.
-- Njalla only accepts the TTLs 60, 300, 900, 3600, 10800, 21600 and 86400
-  seconds. Other values are rounded **up** to the next accepted one.
-- Njalla only accepts some MX priorities (0, 1, 5, 10, 20, 30, 40, 50, 60).
-  Other values are rejected by the API.
+- TTLs are rounded **up** to one of 60, 300, 900, 3600, 10800, 21600 or 86400
+  seconds. This list comes from the third-party `gonjalla` client; the API
+  documentation does not list accepted TTLs, so the restriction is an
+  assumption.
+- MX priorities may be limited to 0, 1, 5, 10, 20, 30, 40, 50 and 60 for the
+  same reason. The webhook passes the priority through unchanged.
 - Changing a target edits the existing record in place instead of deleting and
   re-creating it, so the name never stops resolving during an update.
 
