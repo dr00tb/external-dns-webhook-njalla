@@ -62,7 +62,9 @@ type Record struct {
 	Type    string `json:"type"`
 	Content string `json:"content"`
 	TTL     Int    `json:"ttl"`
-	Prio    *Int   `json:"prio,omitempty"`
+	Prio    *Int   `json:"prio,omitempty"`   // MX and SRV
+	Weight  *Int   `json:"weight,omitempty"` // SRV
+	Port    *Int   `json:"port,omitempty"`   // SRV
 }
 
 // ID is a record identifier. The API has been seen to return it both as a
@@ -210,8 +212,10 @@ func recordParams(domain string, r Record) map[string]any {
 	if r.ID != "" {
 		p["id"] = string(r.ID)
 	}
-	if r.Prio != nil {
-		p["prio"] = int(*r.Prio)
+	for key, v := range map[string]*Int{"prio": r.Prio, "weight": r.Weight, "port": r.Port} {
+		if v != nil {
+			p[key] = int(*v)
+		}
 	}
 	return p
 }

@@ -17,7 +17,10 @@ The webhook runs as a sidecar in the ExternalDNS pod. ExternalDNS talks to it
 over `localhost:8888`; the webhook talks to the Njalla API
 (`https://njal.la/api/1/`).
 
-- Supported record types: `A`, `AAAA`, `CNAME`, `TXT`, `MX`.
+- Supported record types: `A`, `AAAA`, `CNAME`, `TXT`, `MX`, `SRV`.
+  ExternalDNS only manages `A`, `AAAA` and `CNAME` unless told otherwise; add
+  `--managed-record-types=MX` / `SRV` (Helm: `managedRecordTypes`) to use the
+  others.
 - All domains in the account are managed unless `DOMAIN_FILTER` narrows them.
 - TTLs are rounded **up** to one of 60, 300, 900, 3600, 10800, 21600 or 86400
   seconds. This list comes from the third-party `gonjalla` client; the API

@@ -73,6 +73,9 @@ func describe(r njalla.Record) string {
 	if r.Prio != nil {
 		s += fmt.Sprintf(" prio=%d", *r.Prio)
 	}
+	if r.Weight != nil {
+		s += fmt.Sprintf(" weight=%d port=%d", *r.Weight, *r.Port)
+	}
 	return s
 }
 
@@ -103,6 +106,8 @@ func newFake() *fakeAPI {
 				rec("5", "txt", "TXT", "heritage=external-dns", 300),
 				{ID: "6", Name: "@", Type: "MX", Content: "mail.example.com", TTL: 300, Prio: new(njalla.Int(10))},
 				rec("7", "dyn", "Dynamic", "", 60),
+				{ID: "8", Name: "_sip._tcp", Type: "SRV", Content: "sip.example.com", TTL: 300,
+					Prio: new(njalla.Int(10)), Weight: new(njalla.Int(5)), Port: new(njalla.Int(5060))},
 			},
 			"sub.example.com": {rec("20", "deep", "A", "9.9.9.9", 60)},
 			"other.org":       {rec("30", "@", "A", "3.3.3.3", 300)},
@@ -129,6 +134,7 @@ func TestRecords(t *testing.T) {
 	}
 	sort.Strings(got)
 	assertEqual(t, got, []string{
+		"_sip._tcp.example.com SRV [10 5 5060 sip.example.com.] 300",
 		"alias.example.com CNAME [www.example.com] 3600",
 		"deep.sub.example.com A [9.9.9.9] 60",
 		"example.com A [1.1.1.1] 300",
@@ -147,7 +153,8 @@ func TestApplyCreate(t *testing.T) {
 		endpoint.NewEndpoint("deep2.sub.example.com", "CNAME", "Target.Example.com."),
 		endpoint.NewEndpoint("mx.example.com", "MX", "20 mail.example.com"),
 		endpoint.NewEndpoint("nomatch.net", "A", "6.6.6.6"),
-		endpoint.NewEndpoint("srv.example.com", "SRV", "0 0 80 x.example.com"),
+		endpoint.NewEndpoint("_http._tcp.example.com", "SRV", "0 1 80 X.example.com."),
+		endpoint.NewEndpoint("ns.example.com", "NS", "ns1.example.net"),
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -158,6 +165,7 @@ func TestApplyCreate(t *testing.T) {
 		"add new3 @ TXT v=spf1 -all ttl=300",
 		"add new4 deep2 CNAME target.example.com ttl=300",
 		"add new5 mx MX mail.example.com ttl=300 prio=20",
+		"add new6 _http._tcp SRV x.example.com ttl=300 prio=0 weight=1 port=80",
 	})
 }
 
@@ -295,4 +303,34 @@ func TestAdjustEndpoints(t *testing.T) {
 		got = append(got, fmt.Sprint(ep.RecordTTL))
 	}
 	assertEqual(t, got, []string{"60", "900", "86400", "0"})
+}
+
+func TestApplySRV(t *testing.T) {
+	f := newFake()
+	p := New(f, nil, 300, false)
+	ctx := context.Background()
+	// unchanged target: nothing to do
+	same := endpoint.NewEndpoint("_sip._tcp.example.com", "SRV", "10 5 5060 sip.example.com.")
+	if err := p.ApplyChanges(ctx, &plan.Changes{UpdateNew: []*endpoint.Endpoint{same}}); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, f.mutations(), nil)
+
+	// changed port is edited in place, then the record is deleted
+	changed := endpoint.NewEndpoint("_sip._tcp.example.com", "SRV", "10 5 5061 sip.example.com.")
+	if err := p.ApplyChanges(ctx, &plan.Changes{UpdateNew: []*endpoint.Endpoint{changed}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.ApplyChanges(ctx, &plan.Changes{Delete: []*endpoint.Endpoint{changed}}); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, f.mutations(), []string{
+		"edit 8 _sip._tcp SRV sip.example.com ttl=300 prio=10 weight=5 port=5061",
+		"remove 8",
+	})
+
+	bad := endpoint.NewEndpoint("_x._tcp.example.com", "SRV", "10 5 sip.example.com.")
+	if err := p.ApplyChanges(ctx, &plan.Changes{Create: []*endpoint.Endpoint{bad}}); err == nil {
+		t.Error("expected error for malformed SRV target")
+	}
 }

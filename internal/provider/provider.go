@@ -28,6 +28,7 @@ var supportedTypes = []string{
 	endpoint.RecordTypeCNAME,
 	endpoint.RecordTypeTXT,
 	endpoint.RecordTypeMX,
+	endpoint.RecordTypeSRV,
 }
 
 // API is the subset of the Njalla client the provider needs.
@@ -310,28 +311,46 @@ func (s *applyState) edit(ctx context.Context, zone string, r njalla.Record) err
 // buildRecord converts a canonical external-dns target into a Njalla record.
 func buildRecord(name, recordType, target string, ttl int) (njalla.Record, error) {
 	r := njalla.Record{Name: name, Type: recordType, Content: target, TTL: njalla.Int(ttl)}
-	if recordType == endpoint.RecordTypeMX {
-		fields := strings.Fields(target)
-		if len(fields) != 2 {
-			return r, fmt.Errorf("invalid MX target %q for %s: want \"<priority> <host>\"", target, name)
-		}
-		prio, err := strconv.Atoi(fields[0])
-		if err != nil {
-			return r, fmt.Errorf("invalid MX priority in %q for %s", target, name)
-		}
-		r.Prio, r.Content = new(njalla.Int(prio)), fields[1]
+	var numbers []*njalla.Int
+	switch recordType {
+	case endpoint.RecordTypeMX: // "<priority> <host>"
+		numbers = []*njalla.Int{new(njalla.Int)}
+		r.Prio = numbers[0]
+	case endpoint.RecordTypeSRV: // "<priority> <weight> <port> <host>"
+		numbers = []*njalla.Int{new(njalla.Int), new(njalla.Int), new(njalla.Int)}
+		r.Prio, r.Weight, r.Port = numbers[0], numbers[1], numbers[2]
+	default:
+		return r, nil
 	}
+	fields := strings.Fields(target)
+	if len(fields) != len(numbers)+1 {
+		return r, fmt.Errorf("invalid %s target %q for %s", recordType, target, name)
+	}
+	for i, n := range numbers {
+		v, err := strconv.ParseUint(fields[i], 10, 16)
+		if err != nil {
+			return r, fmt.Errorf("invalid %s target %q for %s: %q is not a number", recordType, target, name, fields[i])
+		}
+		*n = njalla.Int(v)
+	}
+	r.Content = fields[len(numbers)]
 	return r, nil
 }
 
 // recordTarget renders a Njalla record as an external-dns target.
 func recordTarget(r njalla.Record) string {
-	if r.Type == endpoint.RecordTypeMX {
-		prio := 0
-		if r.Prio != nil {
-			prio = int(*r.Prio)
+	num := func(n *njalla.Int) int {
+		if n == nil {
+			return 0
 		}
-		return fmt.Sprintf("%d %s", prio, r.Content)
+		return int(*n)
+	}
+	switch r.Type {
+	case endpoint.RecordTypeMX:
+		return fmt.Sprintf("%d %s", num(r.Prio), r.Content)
+	case endpoint.RecordTypeSRV:
+		// external-dns requires the SRV host to end with a dot.
+		return fmt.Sprintf("%d %d %d %s.", num(r.Prio), num(r.Weight), num(r.Port), strings.TrimSuffix(r.Content, "."))
 	}
 	return r.Content
 }
@@ -347,7 +366,7 @@ func canonicalTarget(recordType, target string) string {
 		return target
 	case endpoint.RecordTypeCNAME:
 		return normalizeName(target)
-	case endpoint.RecordTypeMX:
+	case endpoint.RecordTypeMX, endpoint.RecordTypeSRV:
 		return strings.Join(strings.Fields(normalizeName(target)), " ")
 	case endpoint.RecordTypeAAAA:
 		return strings.ToLower(target)

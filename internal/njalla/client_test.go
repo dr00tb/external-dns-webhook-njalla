@@ -121,3 +121,19 @@ func TestGarbageResponse(t *testing.T) {
 		t.Fatal("expected error")
 	}
 }
+
+func TestAddSRVRecord(t *testing.T) {
+	c := testServer(t, func(_ string, params map[string]any) string {
+		if params["prio"] != float64(10) || params["weight"] != float64(0) || params["port"] != float64(5060) {
+			t.Errorf("params = %v", params)
+		}
+		return `{"result":{"id":"9","name":"_sip._tcp","type":"SRV","content":"sip.example.com","ttl":300,"prio":10,"weight":0,"port":5060}}`
+	})
+	rec, err := c.AddRecord(context.Background(), "example.com", Record{
+		Name: "_sip._tcp", Type: "SRV", Content: "sip.example.com", TTL: 300,
+		Prio: new(Int(10)), Weight: new(Int(0)), Port: new(Int(5060)),
+	})
+	if err != nil || rec.ID != "9" || rec.Port == nil || *rec.Port != 5060 {
+		t.Fatalf("rec=%+v err=%v", rec, err)
+	}
+}
