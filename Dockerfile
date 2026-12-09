@@ -11,5 +11,6 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/webhook /webhook
 EXPOSE 8888 8080
-USER nonroot:nonroot
+# numeric, so that Kubernetes can verify runAsNonRoot
+USER 65532:65532
 ENTRYPOINT ["/webhook"]
