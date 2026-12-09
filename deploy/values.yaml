@@ -9,7 +9,7 @@ provider:
   webhook:
     image:
       repository: ghcr.io/dr00tb/external-dns-webhook-njalla
-      tag: latest # pin a released version
+      tag: 0.1.1
     env:
       - name: NJALLA_API_TOKEN
         valueFrom:

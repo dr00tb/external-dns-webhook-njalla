@@ -6,10 +6,9 @@ of domains in a Njalla account from Kubernetes resources.
 
 Built against the ExternalDNS webhook API as of ExternalDNS v0.24.
 
-> **Status: untested against a live Njalla account.** The API calls match
-> Njalla's API documentation (checked 2026-12-09) and the logic is covered by
-> unit tests against a fake API, but no record has been created with it yet.
-> Run with `DRY_RUN=true` and `policy: upsert-only` first.
+Tested against a live Njalla zone (2026-12-09, v0.1.1): creating, updating and
+deleting `A`, `CNAME`, `TXT`, `MX` and `SRV` records through ExternalDNS's
+`DNSEndpoint` source.
 
 ## How it works
 
@@ -26,8 +25,6 @@ over `localhost:8888`; the webhook talks to the Njalla API
   seconds. This list comes from the third-party `gonjalla` client; the API
   documentation does not list accepted TTLs, so the restriction is an
   assumption.
-- MX priorities may be limited to 0, 1, 5, 10, 20, 30, 40, 50 and 60 for the
-  same reason. The webhook passes the priority through unchanged.
 - Changing a target edits the existing record in place instead of deleting and
   re-creating it, so the name never stops resolving during an update.
 
